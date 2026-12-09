@@ -55,13 +55,15 @@ Repository не викликає `commit()` — лише `flush()`. Межі т�
 ```python
 def write_off(self, code, quantity, note=None):
     validate_quantity(quantity)
+
     def work():
         product = self.products.get_by_code(code)
-        product.quantity -= quantity                     # UPDATE products
+        product.quantity -= quantity  # UPDATE products
         if product.quantity < 0:
             raise InsufficientStockError(...)
-        return self.operations.add(StockOperationModel(...))   # INSERT stock_operations
-    return self._transaction(work)                       # COMMIT або ROLLBACK
+        return self.operations.add(StockOperationModel(...))  # INSERT stock_operations
+
+    return self._transaction(work)  # COMMIT або ROLLBACK
 ```
 
 ## ACID у проєкті

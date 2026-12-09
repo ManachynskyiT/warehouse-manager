@@ -104,9 +104,11 @@ abstraction, immutable value objects, custom exception hierarchy, interface segr
 # Error 1
 customer_id: int = "1"
 
+
 # Error 2
 def total() -> int:
     return "100"
+
 
 # Error 3
 repository: InMemoryRepository[str, WarehouseItem] = InMemoryRepository(key_of=lambda i: i.code)
