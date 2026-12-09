@@ -189,3 +189,12 @@ class ReportService:
             "currency": total.currency,
             "low_stock": [item.code for item in self._inventory.low_stock_items()],
         }
+
+
+def classify_stock_level(quantity: int, minimum_stock: int) -> str:
+    """Stock level of a position: "out-of-stock", "low" or "ok"."""
+    if quantity == 0:
+        return "out-of-stock"
+    if quantity < minimum_stock:
+        return "low"
+    return "ok"
