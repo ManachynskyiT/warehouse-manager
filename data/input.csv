@@ -1,0 +1,18 @@
+code,name,quantity,price,category
+# warehouse stock, variant 10
+P-001,Laptop Lenovo IdeaPad,12,28500.0,electronics
+P-002,Wireless mouse,3,650.0,accessories
+P-003,USB-C cable,40,199.0,accessories
+P-004,Monitor 27 inch,4,9800.0,electronics
+P-005,Mechanical keyboard,15,2400.0,accessories
+
+P-006,Office chair,2,5600.0,furniture
+P-007,A4 paper (500 sheets),120,260.0,office
+P-008,Wi-Fi router,7,3100.0,network
+P-009,Network switch 8 ports,0,1450.0,network
+P-010,Desk 140x70,5,7200.0,furniture
+P-011,Stapler,25,180.0,office
+P-012,Webcam Full HD,9,1900.0,electronics
+P-013,Broken record,-3,100.0,office
+P-014,Printer,abc,8700.0,electronics
+P-015,Missing price
