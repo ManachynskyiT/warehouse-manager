@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "warehouse-manager"
-version = "0.5.0"
+version = "0.6.0"
 description = "Warehouse stock management laboratory project (Professional Python, variant 10)"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -17,6 +17,9 @@ dev = [
     "mypy>=1.10",
     "ruff>=0.5",
     "types-PyYAML",
+    "pytest>=8",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=5",
 ]
 
 [project.scripts]
@@ -38,3 +41,20 @@ strict = true
 warn_unused_ignores = true
 warn_return_any = true
 mypy_path = "src"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers"]
+markers = [
+    "integration: integration tests",
+]
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+branch = true
+source = ["warehouse_manager"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+fail_under = 80
