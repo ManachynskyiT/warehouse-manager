@@ -66,9 +66,12 @@ warehouse-manager --menu
 |---|---|---|---|
 | 1 | Організація Python-проєкту та Git | `models.py`, `services.py`, `main.py` | — |
 | 2 | Структури даних та функціональна декомпозиція | `data_processing/` | [docs/lab02.md](docs/lab02.md) |
+| 3 | Ітератори, генератори та потокова обробка | `streaming/` | [docs/lab03.md](docs/lab03.md) |
 
 Демонстрація ЛР2: `python -m warehouse_manager.data_processing.main`
 Benchmark ЛР2: `python benchmarks/benchmark_lab02_search.py`
+Демонстрація ЛР3: `python -m warehouse_manager.streaming.main`
+Експеримент ЛР3: `python benchmarks/benchmark_lab03_eager_lazy.py`
 
 ## Project structure
 
