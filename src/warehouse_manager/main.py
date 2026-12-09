@@ -2,10 +2,23 @@
 
 import argparse
 import json
+import logging
+import sys
 from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
 
 from warehouse_manager.bootstrap import Container, build_container
-from warehouse_manager.exceptions import WarehouseError
+from warehouse_manager.config import load_config
+from warehouse_manager.exceptions import (
+    ConfigurationError,
+    ExportError,
+    InputFileError,
+    RecordValidationError,
+    WarehouseError,
+)
+from warehouse_manager.import_service import StockImporter
+from warehouse_manager.logging_config import configure_logging
 from warehouse_manager.models import Product, WarehouseItem
 from warehouse_manager.reporting import (
     ComposedReportWriter,
@@ -174,23 +187,70 @@ def run_menu(inventory: InventoryService) -> None:
             print(f"Error: {error}")
 
 
-def main(argv: Sequence[str] | None = None) -> None:
+EXIT_OK = 0
+EXIT_CONFIG_ERROR = 2
+EXIT_INPUT_ERROR = 3
+EXIT_INVALID_DATA = 4
+EXIT_EXPORT_ERROR = 5
+
+
+def run_import(config_path: Path, strict: bool | None = None) -> int:
+    """Import stock data according to config.yaml. Returns a process exit code."""
+    try:
+        config = load_config(config_path)
+    except ConfigurationError as error:
+        logging.basicConfig(level="ERROR")
+        logging.getLogger(__name__).error("configuration error: %s", error)
+        return EXIT_CONFIG_ERROR
+    if strict is not None:
+        processing = replace(config.processing, skip_invalid=not strict)
+        config = replace(config, processing=processing)
+    configure_logging(config.logging.level, config.logging.file)
+    log = logging.getLogger(__name__)
+    importer = StockImporter(config)
+    try:
+        stats = importer.run()
+    except RecordValidationError as error:
+        log.critical("import aborted in strict mode: %s", error)
+        return EXIT_INVALID_DATA
+    except InputFileError as error:
+        log.critical("input error: %s", error)
+        return EXIT_INPUT_ERROR
+    except ExportError as error:
+        log.critical("export error: %s (cause: %r)", error, error.__cause__)
+        return EXIT_EXPORT_ERROR
+    print(json.dumps(stats.as_dict(), indent=2))
+    return EXIT_OK
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="warehouse-manager",
         description="Warehouse stock management",
     )
-    parser.add_argument(
-        "--menu",
-        action="store_true",
-        help="start the interactive console menu instead of the demo",
-    )
-    args = parser.parse_args(argv)
+    parser.add_argument("--menu", action="store_true", help="same as the `menu` command")
+    commands = parser.add_subparsers(dest="command")
+    commands.add_parser("demo", help="run the demonstration scenario (default)")
+    commands.add_parser("menu", help="interactive console menu")
+    import_parser = commands.add_parser("import", help="import stock data (config.yaml)")
+    import_parser.add_argument("--config", type=Path, default=Path("config.yaml"))
+    mode = import_parser.add_mutually_exclusive_group()
+    mode.add_argument("--strict", dest="strict", action="store_true", default=None)
+    mode.add_argument("--tolerant", dest="strict", action="store_false")
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    if args.command == "import":
+        return run_import(args.config, args.strict)
     container = build_container()
-    if args.menu:
+    if args.menu or args.command == "menu":
         run_menu(container.inventory)
     else:
         run_demo(container)
+    return EXIT_OK
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
