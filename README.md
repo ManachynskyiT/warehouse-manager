@@ -60,6 +60,16 @@ warehouse-manager
 warehouse-manager --menu
 ```
 
+## Лабораторні роботи
+
+| ЛР | Тема | Де в проєкті | Звіт/результати |
+|---|---|---|---|
+| 1 | Організація Python-проєкту та Git | `models.py`, `services.py`, `main.py` | — |
+| 2 | Структури даних та функціональна декомпозиція | `data_processing/` | [docs/lab02.md](docs/lab02.md) |
+
+Демонстрація ЛР2: `python -m warehouse_manager.data_processing.main`
+Benchmark ЛР2: `python benchmarks/benchmark_lab02_search.py`
+
 ## Project structure
 
 ```
