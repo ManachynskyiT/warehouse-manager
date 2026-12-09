@@ -10,6 +10,8 @@ from pathlib import Path
 
 from warehouse_manager.bootstrap import Container, build_container
 from warehouse_manager.config import load_config
+from warehouse_manager.database import get_database_url
+from warehouse_manager.db_demo import run_db_demo
 from warehouse_manager.exceptions import (
     ConfigurationError,
     ExportError,
@@ -232,6 +234,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command")
     commands.add_parser("demo", help="run the demonstration scenario (default)")
     commands.add_parser("menu", help="interactive console menu")
+    db_parser = commands.add_parser("db-demo", help="database demo (SQLite + SQLAlchemy)")
+    db_parser.add_argument("--database-url", default=None, help="default: $DATABASE_URL")
     import_parser = commands.add_parser("import", help="import stock data (config.yaml)")
     import_parser.add_argument("--config", type=Path, default=Path("config.yaml"))
     mode = import_parser.add_mutually_exclusive_group()
@@ -244,6 +248,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "import":
         return run_import(args.config, args.strict)
+    if args.command == "db-demo":
+        run_db_demo(args.database_url or get_database_url())
+        return EXIT_OK
     container = build_container()
     if args.menu or args.command == "menu":
         run_menu(container.inventory)
