@@ -1,93 +1,82 @@
 """Application entry point: demo scenario and interactive console menu."""
 
 import argparse
+import json
 from collections.abc import Callable, Sequence
 
-from warehouse_manager.constants import CURRENCY, LOW_STOCK_THRESHOLD
+from warehouse_manager.bootstrap import Container, build_container
 from warehouse_manager.exceptions import WarehouseError
-from warehouse_manager.models import Product
-from warehouse_manager.services import (
-    SORT_KEYS,
-    calculate_statistics,
-    calculate_total_value,
-    find_low_stock,
-    find_product,
-    get_product,
-    receive_stock,
-    search_products,
-    sort_products,
-    write_off_stock,
+from warehouse_manager.models import Product, WarehouseItem
+from warehouse_manager.reporting import (
+    ComposedReportWriter,
+    CsvReportWriter,
+    MarkdownReportWriter,
+    MarkdownRowFormatter,
 )
+from warehouse_manager.services import SORT_KEYS, InventoryService
+from warehouse_manager.value_objects import Money, ProductCode
 
 
-def create_demo_products() -> list[Product]:
-    return [
-        Product(code="P-001", name="Laptop Lenovo IdeaPad", quantity=12, price=28500.0),
-        Product(code="P-002", name="Wireless mouse", quantity=3, price=650.0),
-        Product(code="P-003", name="USB-C cable", quantity=40, price=199.0),
-        Product(code="P-004", name="Monitor 27 inch", quantity=4, price=9800.0),
-        Product(code="P-005", name="Mechanical keyboard", quantity=15, price=2400.0),
-    ]
-
-
-def print_products(products: list[Product]) -> None:
-    if not products:
+def print_items(items: list[WarehouseItem]) -> None:
+    if not items:
         print("  (no products)")
         return
     print(f"  {'Code':8}{'Name':26}{'Qty':>6}{'Price':>12}{'Value':>14}")
-    for product in products:
+    for item in items:
         print(
-            f"  {product.code:8}{product.name:26}{product.quantity:>6}"
-            f"{product.price:>12.2f}{product.total_value:>14.2f}"
+            f"  {item.code:8}{item.product.name:26}{item.quantity:>6}"
+            f"{item.product.price.amount:>12.2f}{item.total_value.amount:>14.2f}"
         )
 
 
-def print_statistics(products: list[Product]) -> None:
-    stats = calculate_statistics(products)
-    print(f"  Positions:      {stats['positions']}")
-    print(f"  Total quantity: {stats['total_quantity']}")
-    print(f"  Total value:    {stats['total_value']:.2f} {CURRENCY}")
-    print(f"  Average price:  {stats['average_price']:.2f} {CURRENCY}")
-
-
-def run_demo() -> None:
-    products = create_demo_products()
+def run_demo(container: Container) -> None:
+    inventory = container.inventory
 
     print("\nWarehouse:")
-    print_products(products)
-
-    print(f"\nTotal warehouse value: {calculate_total_value(products):.2f} {CURRENCY}")
+    print_items(inventory.list_items())
+    print(f"\nTotal warehouse value: {inventory.total_value()}")
 
     print("\nReceipt: +10 x P-002")
-    receive_stock(get_product(products, "P-002"), 10)
-
+    inventory.receive("P-002", 10)
     print("Write-off: -5 x P-001")
-    write_off_stock(get_product(products, "P-001"), 5)
-
+    inventory.write_off("P-001", 5)
     print("Write-off: -100 x P-004 (must be rejected)")
     try:
-        write_off_stock(get_product(products, "P-004"), 100)
+        inventory.write_off("P-004", 100)
     except WarehouseError as error:
         print(f"  Error: {error}")
 
     print("\nWarehouse after movements:")
-    print_products(products)
+    print_items(inventory.list_items())
 
-    print(f"\nLow stock (quantity < {LOW_STOCK_THRESHOLD}):")
-    print_products(find_low_stock(products))
+    print("\nLow stock:")
+    print_items(inventory.low_stock_items())
 
-    found = find_product(products, "p-003")
+    found = inventory.find("p-003")
     if found is not None:
-        print(f"\nProduct found by code: {found.code} {found.name}, qty={found.quantity}")
+        print(f"\nProduct found by code: {found}")
 
     print("\nSorted by value (descending):")
-    print_products(sort_products(products, key="value", reverse=True))
+    print_items(inventory.sorted_items(key="value", reverse=True))
 
-    print("\nSearch: price 500..10000 and quantity <= 20:")
-    print_products(search_products(products, min_price=500, max_price=10000, max_quantity=20))
+    print("\nSearch: category=accessories, price 500..10000:")
+    print_items(inventory.search(category="accessories", min_price=500, max_price=10000))
 
-    print("\nStatistics:")
-    print_statistics(products)
+    print("\nReorder low-stock positions (dependency injection):")
+    orders = container.reorder.reorder_low_stock()
+    print(f"  orders: {orders}")
+
+    print("\nReport (TypedDict):")
+    print(json.dumps(container.reports.build_report(), indent=2))
+
+    warehouse = inventory.snapshot()
+    print(f"\n{warehouse!r}; 'P-001' in warehouse -> {'P-001' in warehouse}")
+    print("\nInheritance (CsvReportWriter):")
+    print(CsvReportWriter().render(list(warehouse)[:2]))
+    print("\nInheritance (MarkdownReportWriter):")
+    print(MarkdownReportWriter().render(list(warehouse)[:2]))
+    print("\nComposition (ComposedReportWriter + MarkdownRowFormatter):")
+    print(ComposedReportWriter(MarkdownRowFormatter()).render(list(warehouse)[:2]))
 
 
 def read_text(prompt: str) -> str:
@@ -135,47 +124,39 @@ def print_menu() -> None:
     print("5. Write-off")
     print("6. Low-stock products")
     print("7. Sort products")
-    print("8. Statistics")
+    print("8. Total warehouse value")
     print("0. Exit")
 
 
-def _add_product(products: list[Product]) -> None:
-    code = read_text("Code: ").upper()
-    if find_product(products, code) is not None:
-        print(f"Product {code} already exists.")
-        return
-    name = read_text("Name: ")
-    quantity = read_int("Quantity: ", minimum=0)
-    price = read_float("Price: ")
-    products.append(Product(code=code, name=name, quantity=quantity, price=price))
+def _add_product(inventory: InventoryService) -> None:
+    code = ProductCode(read_text("Code (e.g. P-010): "))
+    product = Product(code, read_text("Name: "), Money(read_float("Price: ")))
+    inventory.add_item(WarehouseItem(product, read_int("Quantity: ", minimum=0)))
     print("Product added.")
 
 
-def _move_stock(products: list[Product], incoming: bool) -> None:
-    product = get_product(products, read_text("Code: "))
+def _move_stock(inventory: InventoryService, incoming: bool) -> None:
+    code = read_text("Code: ")
     quantity = read_int("Quantity: ")
     if incoming:
-        receive_stock(product, quantity)
+        inventory.receive(code, quantity)
     else:
-        write_off_stock(product, quantity)
-    print(f"Done. {product.code} quantity is now {product.quantity}.")
+        inventory.write_off(code, quantity)
+    print(f"Done. {code.upper()} quantity is now {inventory.get(code).quantity}.")
 
 
-def _sort(products: list[Product]) -> None:
-    key = read_text(f"Sort by {'/'.join(SORT_KEYS)}: ").lower()
-    print_products(sort_products(products, key=key))
-
-
-def run_menu(products: list[Product]) -> None:
+def run_menu(inventory: InventoryService) -> None:
     actions: dict[str, Callable[[], None]] = {
-        "1": lambda: print_products(products),
-        "2": lambda: print_products([get_product(products, read_text("Code: "))]),
-        "3": lambda: _add_product(products),
-        "4": lambda: _move_stock(products, incoming=True),
-        "5": lambda: _move_stock(products, incoming=False),
-        "6": lambda: print_products(find_low_stock(products)),
-        "7": lambda: _sort(products),
-        "8": lambda: print_statistics(products),
+        "1": lambda: print_items(inventory.list_items()),
+        "2": lambda: print_items([inventory.get(read_text("Code: "))]),
+        "3": lambda: _add_product(inventory),
+        "4": lambda: _move_stock(inventory, incoming=True),
+        "5": lambda: _move_stock(inventory, incoming=False),
+        "6": lambda: print_items(inventory.low_stock_items()),
+        "7": lambda: print_items(
+            inventory.sorted_items(key=read_text(f"Sort by {'/'.join(SORT_KEYS)}: ").lower())
+        ),
+        "8": lambda: print(f"Total value: {inventory.total_value()}"),
     }
     while True:
         print_menu()
@@ -204,10 +185,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="start the interactive console menu instead of the demo",
     )
     args = parser.parse_args(argv)
+    container = build_container()
     if args.menu:
-        run_menu(create_demo_products())
+        run_menu(container.inventory)
     else:
-        run_demo()
+        run_demo(container)
 
 
 if __name__ == "__main__":

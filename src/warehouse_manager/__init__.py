@@ -1,3 +1,3 @@
 """Warehouse manager package: stock accounting for a small warehouse."""
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
