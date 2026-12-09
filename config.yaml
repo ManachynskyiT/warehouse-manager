@@ -1,0 +1,27 @@
+# Configuration of the stock importer (Lab 05).
+# Paths are relative to this file.
+version: 1
+
+input:
+  path: data/stock.csv
+
+output:
+  path: output/stock.json
+  low_stock_path: output/low_stock.json
+  errors_path: output/errors.csv
+
+processing:
+  # true  -> tolerant mode: invalid records are logged and skipped
+  # false -> strict mode: the first invalid record stops the import
+  skip_invalid: true
+  low_stock_threshold: 5
+  allowed_categories:
+    - electronics
+    - accessories
+    - office
+    - furniture
+    - network
+
+logging:
+  level: INFO
+  file: logs/importer.log

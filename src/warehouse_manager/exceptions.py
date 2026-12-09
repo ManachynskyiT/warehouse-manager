@@ -1,4 +1,4 @@
-"""Custom exception hierarchy of the warehouse domain.
+"""Custom exception hierarchy of the warehouse application.
 
 WarehouseError
 ├── DomainValidationError
@@ -6,7 +6,12 @@ WarehouseError
 ├── InsufficientStockError
 ├── ProductNotFoundError
 ├── DuplicateProductError
-└── ReorderError
+├── ReorderError
+├── ConfigurationError
+├── DataImportError
+│   ├── InputFileError
+│   └── RecordValidationError
+└── ExportError
 """
 
 
@@ -56,3 +61,28 @@ class DuplicateProductError(WarehouseError):
 
 class ReorderError(WarehouseError):
     """Raised when an order to a supplier cannot be placed."""
+
+
+class ConfigurationError(WarehouseError):
+    """Configuration file is missing, malformed or contains invalid values."""
+
+
+class DataImportError(WarehouseError):
+    """Base class for errors while importing data."""
+
+
+class InputFileError(DataImportError):
+    """Input file is missing, unreadable or has a wrong structure."""
+
+
+class RecordValidationError(DataImportError):
+    """A single input record is invalid. Keeps the line number and the raw record."""
+
+    def __init__(self, line_number: int, message: str, record: object = None) -> None:
+        self.line_number = line_number
+        self.record = record
+        super().__init__(f"line {line_number}: {message}")
+
+
+class ExportError(WarehouseError):
+    """Output could not be written."""
