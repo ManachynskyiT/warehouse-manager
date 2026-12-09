@@ -236,6 +236,9 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("menu", help="interactive console menu")
     db_parser = commands.add_parser("db-demo", help="database demo (SQLite + SQLAlchemy)")
     db_parser.add_argument("--database-url", default=None, help="default: $DATABASE_URL")
+    serve_parser = commands.add_parser("serve", help="run the REST API with uvicorn")
+    serve_parser.add_argument("--host", default="127.0.0.1")
+    serve_parser.add_argument("--port", type=int, default=8000)
     import_parser = commands.add_parser("import", help="import stock data (config.yaml)")
     import_parser.add_argument("--config", type=Path, default=Path("config.yaml"))
     mode = import_parser.add_mutually_exclusive_group()
@@ -250,6 +253,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_import(args.config, args.strict)
     if args.command == "db-demo":
         run_db_demo(args.database_url or get_database_url())
+        return EXIT_OK
+    if args.command == "serve":  # pragma: no cover - starts a blocking server
+        import uvicorn
+
+        uvicorn.run("warehouse_manager.api:app", host=args.host, port=args.port)
         return EXIT_OK
     container = build_container()
     if args.menu or args.command == "menu":
