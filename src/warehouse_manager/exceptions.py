@@ -1,16 +1,29 @@
-"""Custom exceptions of the warehouse domain."""
+"""Custom exception hierarchy of the warehouse domain.
+
+WarehouseError
+├── DomainValidationError
+├── InvalidQuantityError
+├── InsufficientStockError
+├── ProductNotFoundError
+├── DuplicateProductError
+└── ReorderError
+"""
 
 
 class WarehouseError(Exception):
     """Base class for all warehouse errors."""
 
 
+class DomainValidationError(WarehouseError):
+    """Raised when a domain object receives invalid data."""
+
+
 class InvalidQuantityError(WarehouseError):
     """Raised when a stock movement quantity is not a positive integer."""
 
-    def __init__(self, quantity: int) -> None:
+    def __init__(self, quantity: object) -> None:
         self.quantity = quantity
-        super().__init__(f"Quantity must be a positive integer, got {quantity}")
+        super().__init__(f"Quantity must be a positive integer, got {quantity!r}")
 
 
 class InsufficientStockError(WarehouseError):
@@ -31,3 +44,15 @@ class ProductNotFoundError(WarehouseError):
     def __init__(self, code: str) -> None:
         self.code = code
         super().__init__(f"Product {code!r} not found")
+
+
+class DuplicateProductError(WarehouseError):
+    """Raised when a product with the same code is added twice."""
+
+    def __init__(self, code: str) -> None:
+        self.code = code
+        super().__init__(f"Product {code!r} already exists")
+
+
+class ReorderError(WarehouseError):
+    """Raised when an order to a supplier cannot be placed."""
