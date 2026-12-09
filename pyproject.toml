@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "warehouse-manager"
+version = "0.1.0"
+description = "Warehouse stock management laboratory project (Professional Python, variant 10)"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.scripts]
+warehouse-manager = "warehouse_manager.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
