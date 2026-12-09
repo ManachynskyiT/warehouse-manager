@@ -1,6 +1,5 @@
 """Database engine, session factory and the declarative base of ORM models."""
 
-import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from typing import Any
@@ -8,7 +7,7 @@ from typing import Any
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
-DEFAULT_DATABASE_URL = "sqlite:///warehouse.db"
+from warehouse_manager.config import Settings
 
 
 class Base(DeclarativeBase):
@@ -16,7 +15,8 @@ class Base(DeclarativeBase):
 
 
 def get_database_url() -> str:
-    return os.environ.get("DATABASE_URL", DEFAULT_DATABASE_URL)
+    """DATABASE_URL from the environment / .env (read fresh on every call)."""
+    return Settings().database_url
 
 
 def create_db_engine(url: str | None = None, echo: bool = False) -> Engine:

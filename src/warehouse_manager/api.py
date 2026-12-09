@@ -3,21 +3,25 @@
 Run: uvicorn warehouse_manager.api:app --reload    (docs: http://127.0.0.1:8000/docs)
 """
 
-import os
-from collections.abc import AsyncIterator, Iterator
+import logging
+import secrets
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from contextlib import asynccontextmanager
 from typing import Annotated, Any, Literal
 
 import httpx
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from warehouse_manager import __version__
+from warehouse_manager.config import Settings, get_settings
 from warehouse_manager.database import (
     create_db_engine,
     create_tables,
-    get_database_url,
     make_session_factory,
 )
 from warehouse_manager.db_models import ProductModel
@@ -30,6 +34,7 @@ from warehouse_manager.exceptions import (
     WarehouseError,
 )
 from warehouse_manager.external_api import RetryPolicy, check_stock_levels
+from warehouse_manager.logging_config import configure_logging
 from warehouse_manager.schemas import (
     ErrorResponse,
     OperationRead,
@@ -57,33 +62,59 @@ ERRORS: dict[int | str, dict[str, Any]] = {
 }
 
 
+logger = logging.getLogger("warehouse_manager.api")
+
+
 def create_app(
     session_factory: sessionmaker[Session] | None = None,
+    settings: Settings | None = None,
     self_url: str | None = None,
     http_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
+    settings = settings or get_settings()
     if session_factory is None:
-        engine = create_db_engine(get_database_url())
-        session_factory = make_session_factory(engine)
+        session_factory = make_session_factory(create_db_engine(settings.database_url))
 
     factory = session_factory
+    app_settings = settings
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_logging(app_settings.log_level)
         bind = factory.kw.get("bind")
         if bind is not None:
             create_tables(bind)  # idempotent; production schema is managed by Alembic
+        logger.info(
+            "%s %s started (%s)", app_settings.app_name, __version__, app_settings.environment
+        )
         yield
+        logger.info("%s stopped", app_settings.app_name)
 
     app = FastAPI(
-        title="Warehouse Manager API",
+        title=f"{settings.app_name} API",
         version=__version__,
         description="Stock management: products, receipts, write-offs, history (variant 10).",
         lifespan=lifespan,
     )
+    app.state.settings = settings
     app.state.session_factory = factory
-    app.state.self_url = self_url or os.environ.get("STOCK_API_URL", "http://127.0.0.1:8000")
+    app.state.self_url = self_url or settings.stock_api_url
     app.state.http_transport = http_transport
+
+    @app.middleware("http")
+    async def log_requests(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        start = time.perf_counter()
+        response = await call_next(request)
+        logger.info(
+            "%s %s -> %s (%.1f ms)",
+            request.method,
+            request.url.path,
+            response.status_code,
+            (time.perf_counter() - start) * 1000,
+        )
+        return response
 
     @app.exception_handler(WarehouseError)
     async def warehouse_error_handler(request: Request, error: WarehouseError) -> JSONResponse:
@@ -111,7 +142,17 @@ def get_service(session: Annotated[Session, Depends(get_session)]) -> StockServi
     return StockService(session)
 
 
+def require_api_key(request: Request, x_api_key: Annotated[str | None, Header()] = None) -> None:
+    """Write endpoints are protected when API_KEY is configured (a secret from the environment)."""
+    expected = request.app.state.settings.api_key
+    if expected is None:
+        return
+    if x_api_key is None or not secrets.compare_digest(x_api_key, expected.get_secret_value()):
+        raise HTTPException(status_code=401, detail="Invalid or missing X-API-Key")
+
+
 ServiceDep = Annotated[StockService, Depends(get_service)]
+WriteAccess = [Depends(require_api_key)]
 SortField = Literal["code", "name", "quantity", "price", "category"]
 
 
@@ -119,6 +160,23 @@ def _register_routes(app: FastAPI) -> None:
     @app.get("/", tags=["info"])
     async def root() -> dict[str, str]:
         return {"service": "warehouse-manager", "version": __version__, "docs": "/docs"}
+
+    @app.get("/health", tags=["info"])
+    async def health(request: Request, response: Response) -> dict[str, str]:
+        """Liveness/readiness probe for Docker HEALTHCHECK and monitoring."""
+        database = "ok"
+        try:
+            with request.app.state.session_factory() as session:
+                session.execute(text("SELECT 1"))
+        except SQLAlchemyError:
+            database = "unavailable"
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "status": "ok" if database == "ok" else "degraded",
+            "environment": request.app.state.settings.environment,
+            "version": __version__,
+            "database": database,
+        }
 
     @app.get("/products", response_model=list[ProductRead], tags=["products"])
     async def list_products(
@@ -155,12 +213,17 @@ def _register_routes(app: FastAPI) -> None:
         status_code=status.HTTP_201_CREATED,
         responses=ERRORS,
         tags=["products"],
+        dependencies=WriteAccess,
     )
     async def create_product(payload: ProductCreate, service: ServiceDep) -> ProductModel:
         return service.create_product(**payload.model_dump())
 
     @app.patch(
-        "/products/{product_id}", response_model=ProductRead, responses=ERRORS, tags=["products"]
+        "/products/{product_id}",
+        response_model=ProductRead,
+        responses=ERRORS,
+        tags=["products"],
+        dependencies=WriteAccess,
     )
     async def update_product(
         product_id: int, payload: ProductUpdate, service: ServiceDep
@@ -175,6 +238,7 @@ def _register_routes(app: FastAPI) -> None:
         status_code=status.HTTP_204_NO_CONTENT,
         responses=ERRORS,
         tags=["products"],
+        dependencies=WriteAccess,
     )
     async def delete_product(product_id: int, service: ServiceDep) -> Response:
         service.delete_product(product_id)
@@ -186,6 +250,7 @@ def _register_routes(app: FastAPI) -> None:
         status_code=status.HTTP_201_CREATED,
         responses=ERRORS,
         tags=["stock"],
+        dependencies=WriteAccess,
     )
     async def incoming(product_id: int, movement: StockMovement, service: ServiceDep) -> object:
         product = service.get_product(product_id)
@@ -197,6 +262,7 @@ def _register_routes(app: FastAPI) -> None:
         status_code=status.HTTP_201_CREATED,
         responses=ERRORS,
         tags=["stock"],
+        dependencies=WriteAccess,
     )
     async def write_off(product_id: int, movement: StockMovement, service: ServiceDep) -> object:
         product = service.get_product(product_id)

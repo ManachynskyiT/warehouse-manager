@@ -1,13 +1,57 @@
-"""Application configuration loaded from a YAML file and validated."""
+"""Application configuration.
+
+- `Settings` — runtime settings of the service from environment variables / `.env` (Lab 10);
+- `AppConfig` — configuration of the stock importer from `config.yaml` (Lab 05).
+"""
 
 import os
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import yaml
+from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from warehouse_manager.exceptions import ConfigurationError
+
+Environment = Literal["development", "test", "production"]
+LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class Settings(BaseSettings):
+    """12-factor configuration: every value can be overridden by an environment variable.
+
+    Secrets (API_KEY) are SecretStr: they are never printed in repr() or logs.
+    """
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "Warehouse Manager"
+    environment: Environment = Field(
+        default="development", validation_alias=AliasChoices("ENVIRONMENT", "APP_ENV")
+    )
+    database_url: str = "sqlite:///warehouse.db"
+    log_level: LogLevel = "INFO"
+    stock_api_url: str = "http://127.0.0.1:8000"
+    api_key: SecretStr | None = None
+
+    @field_validator("log_level", mode="before")
+    @classmethod
+    def upper_log_level(cls, value: object) -> object:
+        return value.upper() if isinstance(value, str) else value
+
+    @field_validator("api_key", mode="before")
+    @classmethod
+    def empty_key_is_none(cls, value: object) -> object:
+        return None if value == "" else value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
 
 SUPPORTED_SCHEMA_VERSION = 1
 LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
