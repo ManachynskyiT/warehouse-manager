@@ -4,12 +4,14 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "warehouse-manager"
-version = "0.6.0"
+version = "0.7.0"
 description = "Warehouse stock management laboratory project (Professional Python, variant 10)"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
     "PyYAML>=6.0",
+    "SQLAlchemy>=2.0",
+    "alembic>=1.13",
 ]
 
 [project.optional-dependencies]
