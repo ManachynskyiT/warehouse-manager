@@ -70,6 +70,7 @@ warehouse-manager --menu
 | 4 | Професійне ООП та система типів | `models.py`, `value_objects.py`, `protocols.py`, `repositories.py`, `services.py`, `dto.py` | [docs/lab04.md](docs/lab04.md) |
 | 5 | Обробка помилок, файли та серіалізація | `config.py`, `readers.py`, `validators.py`, `exporters.py`, `import_service.py`, `config.yaml` | [docs/lab05.md](docs/lab05.md) |
 | 6 | Автоматизоване тестування | `tests/` | [docs/lab06.md](docs/lab06.md) |
+| 7 | Робота з базами даних | `database.py`, `db_models.py`, `repositories.py`, `stock_service.py`, `dbapi.py`, `migrations/` | [docs/lab07.md](docs/lab07.md) |
 
 Демонстрація ЛР2: `python -m warehouse_manager.data_processing.main`
 Benchmark ЛР2: `python benchmarks/benchmark_lab02_search.py`

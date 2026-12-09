@@ -1,13 +1,17 @@
 """Shared fixtures of the test suite."""
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
+from sqlalchemy import Engine
+from sqlalchemy.orm import Session
 
+from warehouse_manager.database import create_db_engine, create_tables, make_session_factory
 from warehouse_manager.models import Product, WarehouseItem
 from warehouse_manager.repositories import InMemoryWarehouseRepository
 from warehouse_manager.services import InventoryService
+from warehouse_manager.stock_service import StockService
 from warehouse_manager.value_objects import Money, ProductCode
 
 ItemFactory = Callable[..., WarehouseItem]
@@ -83,3 +87,29 @@ logging:
         return path
 
     return write
+
+
+@pytest.fixture
+def db_engine(tmp_path: Path) -> Iterator[Engine]:
+    """Separate SQLite test database for every test (never the working warehouse.db)."""
+    engine = create_db_engine(f"sqlite:///{tmp_path / 'test.db'}")
+    create_tables(engine)
+    yield engine
+    engine.dispose()
+
+
+@pytest.fixture
+def db_session(db_engine: Engine) -> Iterator[Session]:
+    session = make_session_factory(db_engine)()
+    yield session
+    session.close()
+
+
+@pytest.fixture
+def stock_service(db_session: Session) -> StockService:
+    """Service with three products: P-002 is low on stock (3 < 5)."""
+    service = StockService(db_session)
+    service.create_product("P-001", "Laptop", 28500.0, 12, "electronics")
+    service.create_product("P-002", "Wireless mouse", 650.0, 3, "accessories")
+    service.create_product("P-003", "USB-C cable", 199.0, 40, "accessories")
+    return service
