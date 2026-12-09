@@ -4,10 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "warehouse-manager"
-version = "0.3.0"
+version = "0.4.0"
 description = "Warehouse stock management laboratory project (Professional Python, variant 10)"
 readme = "README.md"
 requires-python = ">=3.11"
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=1.10",
+    "ruff>=0.5",
+]
 
 [project.scripts]
 warehouse-manager = "warehouse_manager.main:main"
@@ -21,3 +27,10 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+warn_return_any = true
+mypy_path = "src"
