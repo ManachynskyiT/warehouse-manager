@@ -72,6 +72,7 @@ warehouse-manager --menu
 | 6 | Автоматизоване тестування | `tests/` | [docs/lab06.md](docs/lab06.md) |
 | 7 | Робота з базами даних | `database.py`, `db_models.py`, `repositories.py`, `stock_service.py`, `dbapi.py`, `migrations/` | [docs/lab07.md](docs/lab07.md) |
 | 8 | Мережеве та асинхронне програмування. REST API | `api.py`, `schemas.py`, `external_api.py` | [docs/lab08.md](docs/lab08.md) |
+| 9 | Паралельність, багатопроцесність та оптимізація | `analytics.py`, `parallel.py`, `profiling.py`, `benchmarks/` | [docs/lab09.md](docs/lab09.md) |
 
 Демонстрація ЛР2: `python -m warehouse_manager.data_processing.main`
 Benchmark ЛР2: `python benchmarks/benchmark_lab02_search.py`
