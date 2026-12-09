@@ -1,0 +1,18 @@
+code,name,quantity,price,category
+P-001,Laptop Lenovo IdeaPad,12,28500.00,electronics
+P-002,Wireless mouse,3,650.00,accessories
+P-003,USB-C cable,40,199.00,accessories
+P-004,Monitor 27 inch,4,9800.00,electronics
+P-005,Mechanical keyboard,15,2400.00,accessories
+P-006,Office chair,2,5600.00,furniture
+P-007,A4 paper (500 sheets),120,260.00,office
+P-008,Wi-Fi router,7,3100.00,network
+P-009,Network switch 8 ports,0,1450.00,network
+P-010,Desk 140x70,5,7200.00,furniture
+P-011,Stapler,25,180.00,office
+P-012,Webcam Full HD,9,1900.00,electronics
+P-013,Printer,wrong,8700.00,electronics
+P-014,Toner cartridge,-2,1200.00,office
+P-015,,10,99.00,office
+P-016,Projector,1,15000.00,cinema
+P-003,USB-C cable duplicate,5,199.00,accessories
